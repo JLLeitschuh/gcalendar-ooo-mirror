@@ -52,7 +52,8 @@ function sync_() {
 
   const source = collectDesired_(now, windowEnd, tz);
   const desired = source.desired;
-  applyProtection_(desired, collectProtected_(now, windowEnd, tz));
+  // Protection only changes auto-decline, which plain busy events don't have.
+  applyProtection_(desired, CONFIG.USE_OUT_OF_OFFICE ? collectProtected_(now, windowEnd, tz) : []);
   const mirrors = collectMirrors_(now, windowEnd);
 
   const stats = {created: 0, updated: 0, deleted: 0, unchanged: 0, failed: 0};
@@ -359,7 +360,7 @@ function createMirror_(want, tz) {
         want.start.toISOString(), want.end.toISOString(), want.srcId);
     return true;
   }
-  const payload = buildPayload_(want, tz, !oooUnavailableForRun);
+  const payload = buildPayload_(want, tz, wantOutOfOffice_());
   try {
     withRetry_('Events.insert', function() {
       return Calendar.Events.insert(payload, CONFIG.DEST_CALENDAR_ID);
@@ -382,6 +383,13 @@ function updateMirror_(existing, want, tz) {
     log_('[dry run] would move mirror %s to %s -> %s (src %s)',
         existing.id, want.start.toISOString(), want.end.toISOString(), want.srcId);
     return true;
+  }
+  // eventType is immutable, so switching between OOO and busy means a fresh
+  // event. Delete first, per the ordering rule in sync_().
+  if (existing.isOoo !== wantOutOfOffice_()) {
+    log_('recreating mirror %s (src %s) as %s event',
+        existing.id, want.srcId, wantOutOfOffice_() ? 'out-of-office' : 'busy');
+    return deleteMirror_(existing) && createMirror_(want, tz);
   }
   // Nested objects are replaced wholesale by patch, so resend the full private
   // property map rather than just the changed key.
@@ -451,6 +459,11 @@ function buildPayload_(want, tz, asOutOfOffice) {
   return payload;
 }
 
+/** Whether new or updated blocks should be out-of-office events this run. */
+function wantOutOfOffice_() {
+  return CONFIG.USE_OUT_OF_OFFICE && !oooUnavailableForRun;
+}
+
 function privateProps_(want) {
   const props = {srcId: want.srcId, srcSig: want.sig};
   props[MIRROR_KEY] = MIRROR_VERSION;
@@ -464,8 +477,8 @@ function timeField_(date, tz) {
 /**
  * Change-detection key. Beyond the source event's times it includes every
  * config-driven field written onto the block, so that changing OOO_TITLE,
- * EVENT_VISIBILITY or the auto-decline mode -- or a protected work event
- * appearing -- reconciles blocks that already exist.
+ * EVENT_VISIBILITY, USE_OUT_OF_OFFICE or the auto-decline mode -- or a
+ * protected work event appearing -- reconciles blocks that already exist.
  */
 function signature_(start, end, autoDecline) {
   return [
@@ -474,6 +487,7 @@ function signature_(start, end, autoDecline) {
     autoDecline,
     CONFIG.OOO_TITLE,
     CONFIG.EVENT_VISIBILITY,
+    CONFIG.USE_OUT_OF_OFFICE ? 'ooo' : 'busy',
   ].join('|');
 }
 

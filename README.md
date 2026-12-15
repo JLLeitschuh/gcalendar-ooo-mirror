@@ -4,8 +4,9 @@ Mirror a personal calendar into your work calendar as out-of-office blocks — w
 single event detail.
 
 A Google Apps Script that reads a shared personal calendar and materializes each commitment as a
-native **out-of-office event** on your work primary calendar, so coworkers' "Find a time" sees the
-conflict and new invitations over your personal time are auto-declined.
+plain **busy block** on your work primary calendar, so coworkers' "Find a time" sees the conflict.
+Optionally (`USE_OUT_OF_OFFICE: true`), blocks are native out-of-office events instead, which also
+auto-decline new invitations over your personal time.
 
 ## Why this is needed
 
@@ -20,10 +21,10 @@ The mirror is strictly **one-way**. Nothing is ever written to the personal cale
 
 | Property | Value |
 |---|---|
-| Title | `Personal Commitment — OOO` — the same generic string every time. No title, description, location, guests, or conferencing data from the source event is ever copied. |
-| Type | `outOfOffice` (Google's native OOO event, shown with the distinctive OOO styling) |
+| Title | `busy` — the same generic string every time. No title, description, location, guests, or conferencing data from the source event is ever copied. |
+| Type | a plain event by default. With `USE_OUT_OF_OFFICE: true`, `outOfOffice` (Google's native OOO event, shown with the distinctive OOO styling) |
 | Busy | `transparency: opaque` |
-| Auto-decline | `declineOnlyNewConflictingInvitations` — blocks future bookings, never retroactively declines a meeting you already accepted. Downgraded to `declineNone` on blocks that overlap a protected event (below) |
+| Auto-decline | none for plain busy events. In OOO mode, `declineOnlyNewConflictingInvitations` — blocks future bookings, never retroactively declines a meeting you already accepted. Downgraded to `declineNone` on blocks that overlap a protected event (below) |
 | Reminders | suppressed |
 | Tag | `extendedProperties.private.oooMirror = v1`, plus the source event's ID |
 
@@ -101,6 +102,8 @@ Skipped, with a per-reason count in the log:
 
 ## Never getting declined out of a meeting
 
+This only applies with `USE_OUT_OF_OFFICE: true`; plain busy events decline nothing.
+
 Google's OOO auto-decline has no allow-list — you cannot exempt an individual event. Instead,
 `PROTECTED_EVENT_TITLES` in `Config.gs` lists **work-calendar** event titles you must stay in:
 
@@ -142,6 +145,9 @@ All tunables are at the top of `Config.gs`. The ones most likely to matter:
 
 - `OOO_TITLE` / `EVENT_VISIBILITY` — both are part of the change signature, so editing either one
   renames or re-scopes every existing block on the next run, in place. No purge needed.
+- `USE_OUT_OF_OFFICE` — `false` (default) writes plain busy events; `true` writes out-of-office
+  events with auto-decline. Flipping it deletes and recreates every existing block on the next run,
+  because the API cannot change an event's type in place. No purge needed.
 - `EVENT_VISIBILITY: 'private'` — coworkers see only "busy", not even the generic title.
 - `AUTO_DECLINE_MODE: 'declineNone'` — purely visual blocking, nothing auto-declined.
 - `AUTO_DECLINE_MODE: 'declineAllConflictingInvitations'` — also drops meetings you already
