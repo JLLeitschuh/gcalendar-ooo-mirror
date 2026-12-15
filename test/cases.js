@@ -11,6 +11,8 @@ function check(label, actual, expected) {
 
 CONFIG.SOURCE_CALENDAR_ID = 'personal@gmail.com';
 CONFIG.WORK_HOURS_ONLY = false;
+// Most cases below exercise the out-of-office path; busy mode has its own section.
+CONFIG.USE_OUT_OF_OFFICE = true;
 
 const qualifying = {
   id: 'src-keep', status: 'confirmed', summary: 'Dentist',
@@ -205,6 +207,43 @@ check('same event, not recreated', store.dest.filter(e => e.extendedProperties).
 CONFIG.EVENT_VISIBILITY = 'private';
 check('visibility change triggers update', syncOooMirror(), {created: 0, updated: 1, deleted: 0, unchanged: 0, failed: 0});
 check('visibility applied', renamed.visibility, 'private');
+
+console.log('\n--- busy mode: plain busy events, OOO mirrors migrated ---');
+CONFIG.OOO_TITLE = 'Personal Commitment — OOO';
+CONFIG.EVENT_VISIBILITY = 'default';
+store.dest.length = 0;
+store.source.length = 0;
+store.source.push({id: 'src-migrate', status: 'confirmed', summary: 'Thing',
+  start: {dateTime: soon(30 * H)}, end: {dateTime: soon(31 * H)}});
+syncOooMirror();
+const oldOoo = store.dest.find(e => e.extendedProperties);
+check('starts as OOO', oldOoo.eventType, 'outOfOffice');
+
+CONFIG.USE_OUT_OF_OFFICE = false;
+CONFIG.OOO_TITLE = 'busy';
+check('switch to busy recreates block', syncOooMirror(), {created: 0, updated: 1, deleted: 0, unchanged: 0, failed: 0});
+const mirrored = store.dest.filter(e => e.extendedProperties);
+check('exactly one block after migration', mirrored.length, 1);
+const busy = mirrored[0];
+check('old OOO event removed', busy.id !== oldOoo.id, true);
+check('busy: no eventType', busy.eventType, undefined);
+check('busy: no OOO properties', busy.outOfOfficeProperties, undefined);
+check('busy: opaque', busy.transparency, 'opaque');
+check('busy: titled busy', busy.summary, 'busy');
+check('busy: marker + srcId', [busy.extendedProperties.private.oooMirror, busy.extendedProperties.private.srcId], ['v1', 'src-migrate']);
+check('busy: no churn', syncOooMirror(), {created: 0, updated: 0, deleted: 0, unchanged: 1, failed: 0});
+
+// Moving the source event patches the busy block in place.
+store.source[0].start.dateTime = soon(40 * H);
+store.source[0].end.dateTime = soon(41 * H);
+check('busy: move patches in place', syncOooMirror(), {created: 0, updated: 1, deleted: 0, unchanged: 0, failed: 0});
+check('busy: same id after move', store.dest.find(e => e.extendedProperties).id, busy.id);
+check('busy: patch adds no OOO properties', busy.outOfOfficeProperties, undefined);
+
+// A "No Meeting Day" on the work calendar is irrelevant in busy mode.
+store.dest.push({id: 'nmd-busy', status: 'confirmed', summary: 'No Meeting Day!',
+  start: {dateTime: soon(39 * H)}, end: {dateTime: soon(42 * H)}});
+check('busy: protected events cause no churn', syncOooMirror(), {created: 0, updated: 0, deleted: 0, unchanged: 1, failed: 0});
 
 console.log('\n--- log_ tolerates fields the API omits ---');
 let logThrew = '';

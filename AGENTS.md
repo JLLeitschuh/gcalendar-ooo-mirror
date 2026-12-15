@@ -41,7 +41,8 @@ them and they become invisible to the script. Run `purgeAllMirrors()` on the old
 ### The signature contract
 
 `signature_()` must include *every* field the script writes onto an event from configuration.
-It currently covers start, end, auto-decline mode, `OOO_TITLE`, and `EVENT_VISIBILITY`.
+It currently covers start, end, auto-decline mode, `OOO_TITLE`, `EVENT_VISIBILITY`, and
+`USE_OUT_OF_OFFICE`.
 
 If you add a config option that lands on the event, you must also:
 
@@ -50,6 +51,11 @@ If you add a config option that lands on the event, you must also:
 
 Miss step 1 and existing blocks silently keep the old value forever. Miss step 2 and the signature
 changes every run, causing an infinite patch loop.
+
+`eventType` is the exception: the API cannot patch it. When a block's current type differs from the
+wanted one (`wantOutOfOffice_()`), `updateMirror_()` deletes and recreates it instead of patching.
+This is how flipping `USE_OUT_OF_OFFICE` migrates existing blocks. Those recreates do not count
+against `MAX_DELETES_PER_RUN`, which guards against blocks vanishing, not being replaced.
 
 ### Ordering
 

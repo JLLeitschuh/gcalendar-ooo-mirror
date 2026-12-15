@@ -25,12 +25,23 @@ const CONFIG = {
   // --- What the mirrored events look like ------------------------------------
 
   /** Title of every mirrored block. Deliberately generic: leaks nothing. */
-  OOO_TITLE: 'Personal Commitment — OOO',
+  OOO_TITLE: 'busy',
+
+  /**
+   * false: mirror as plain busy events (blocks free/busy, no OOO styling, no
+   *        auto-decline).
+   * true:  mirror as Google's native out-of-office events, which show OOO
+   *        styling and auto-decline invitations per AUTO_DECLINE_MODE.
+   * Flipping this recreates existing blocks: the API cannot change eventType
+   * in place.
+   */
+  USE_OUT_OF_OFFICE: false,
 
   /** 'default' | 'private'. 'private' shows coworkers only "busy", no title. */
   EVENT_VISIBILITY: 'default',
 
   /**
+   * Only used when USE_OUT_OF_OFFICE is true.
    * 'declineNone'
    *   | 'declineOnlyNewConflictingInvitations'  <- blocks future bookings only
    *   | 'declineAllConflictingInvitations'      <- also drops already-accepted meetings
